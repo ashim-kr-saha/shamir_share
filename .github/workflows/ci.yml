@@ -162,6 +162,13 @@ jobs:
       - name: Verify Package Dry-Run
         run: cargo package --allow-dirty
 
+      - name: Verify Package Exclusions
+        run: |
+          if cargo package --list --allow-dirty | grep -E '(deny\.toml|\.gitignore|CONTRIBUTING\.md|AUDIT\.md|^verification(/|$))'; then
+            echo "ERROR: Package contains excluded files!"
+            exit 1
+          fi
+
   security-audit:
     name: Security & License Audit
     runs-on: ubuntu-latest
@@ -199,3 +206,6 @@ jobs:
 
       - name: Run Miri on finite_field
         run: cargo miri test --lib finite_field --no-default-features
+
+      - name: Run Miri on core_math
+        run: cargo miri test --lib core_math --no-default-features

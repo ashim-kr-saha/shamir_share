@@ -5,3 +5,6 @@ performance_compare
 fuzz/corpus/
 fuzz/artifacts/
 *.proptest-regressions
+verification/lean/.lake/
+verification/shamir_core.llbc
+verification/lean/ShamirProofs/Generated/*_Template.lean

@@ -1,0 +1,239 @@
+name: Formal Verification
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/finite_field.rs'
+      - 'src/core_math.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'verification/**'
+      - 'justfile'
+      - '.github/workflows/formal_verification.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/finite_field.rs'
+      - 'src/core_math.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'verification/**'
+      - 'justfile'
+      - '.github/workflows/formal_verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Must match the `aeneas` rev in verification/lean/lakefile.toml
+  AENEAS_REV: "0a8562fa5bf989a4ecfd7d89af51f6b70509142b"
+
+jobs:
+  aeneas-drift-check:
+    name: Aeneas Extraction Drift Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
+      - name: Cache Aeneas and Charon binaries
+        id: aeneas-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.local/share/aeneas-ci
+          key: ${{ runner.os }}-${{ runner.arch }}-aeneas-${{ env.AENEAS_REV }}
+
+      - name: Download prebuilt Aeneas and Charon release (cache miss)
+        id: download-aeneas
+        if: steps.aeneas-cache.outputs.cache-hit != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import shutil
+          import tarfile
+          import urllib.error
+          import urllib.request
+
+          rev = os.environ["AENEAS_REV"]
+          arch = "aarch64" if os.environ.get("RUNNER_ARCH") == "ARM64" else "x86_64"
+          asset_name = f"aeneas-linux-{arch}.tar.gz"
+          dest = pathlib.Path.home() / ".local" / "share" / "aeneas-ci"
+          dest.mkdir(parents=True, exist_ok=True)
+
+          headers = {"Accept": "application/vnd.github+json", "User-Agent": "shamir_share-ci"}
+          token = os.environ.get("GITHUB_TOKEN", "")
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          def get_json(url: str):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.load(resp)
+
+          matching_tag = None
+          download_url = None
+          short_rev = rev[:7]
+          for page in range(1, 3):
+              releases = get_json(
+                  f"https://api.github.com/repos/AeneasVerif/aeneas/releases?per_page=100&page={page}"
+              )
+              if not releases:
+                  break
+              for rel in releases:
+                  tag = rel.get("tag_name", "")
+                  if not tag.endswith(f"-{short_rev}"):
+                      continue
+                  asset_url = next(
+                      (a["browser_download_url"] for a in rel.get("assets", []) if a.get("name") == asset_name),
+                      None,
+                  )
+                  if not asset_url:
+                      continue
+                  ref = get_json(
+                      f"https://api.github.com/repos/AeneasVerif/aeneas/git/ref/tags/{tag}"
+                  )
+                  obj = ref.get("object", {})
+                  if obj.get("type") == "tag":
+                      obj = get_json(obj["url"])
+                  if obj.get("sha") == rev:
+                      matching_tag = tag
+                      download_url = asset_url
+                      break
+              if download_url:
+                  break
+
+          downloaded = False
+          if download_url:
+              print(f"Downloading {asset_name} from tag {matching_tag}...")
+              tgz_path = pathlib.Path("/tmp/aeneas-release.tar.gz")
+              req = urllib.request.Request(download_url, headers={"User-Agent": "shamir_share-ci"})
+              with urllib.request.urlopen(req, timeout=300) as resp, open(tgz_path, "wb") as out:
+                  shutil.copyfileobj(resp, out)
+              wanted = {"aeneas", "charon", "charon-driver"}
+              extracted = set()
+              with tarfile.open(tgz_path, "r:gz") as tf:
+                  for member in tf:
+                      parts = [p for p in pathlib.PurePosixPath(member.name).parts if p != "."]
+                      if len(parts) == 1 and parts[0] in wanted and member.isreg():
+                          out_bin = dest / parts[0]
+                          src = tf.extractfile(member)
+                          assert src is not None
+                          with src, open(out_bin, "wb") as dst:
+                              shutil.copyfileobj(src, dst)
+                          out_bin.chmod(0o755)
+                          extracted.add(parts[0])
+              tgz_path.unlink(missing_ok=True)
+              downloaded = extracted == wanted
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"downloaded={'true' if downloaded else 'false'}\n")
+          PY
+
+      - name: Install Nix (fallback when no prebuilt Aeneas release exists)
+        if: steps.aeneas-cache.outputs.cache-hit != 'true' && steps.download-aeneas.outputs.downloaded != 'true'
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            extra-substituters = https://hacl.cachix.org
+            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+
+      - name: Build pinned Aeneas and Charon via Nix (fallback)
+        if: steps.aeneas-cache.outputs.cache-hit != 'true' && steps.download-aeneas.outputs.downloaded != 'true'
+        run: |
+          mkdir -p "$HOME/.local/share/aeneas-ci"
+          nix build -L "github:AeneasVerif/aeneas/${AENEAS_REV}#aeneas-static-release" -o /tmp/aeneas-nix
+          install -m 0755 /tmp/aeneas-nix/aeneas /tmp/aeneas-nix/charon /tmp/aeneas-nix/charon-driver "$HOME/.local/share/aeneas-ci/"
+
+      - name: Configure Aeneas and Charon environment
+        id: charon-env
+        run: |
+          echo "$HOME/.local/share/aeneas-ci" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/share/aeneas-ci:$PATH"
+          aeneas -version
+          charon version
+          TOOLCHAIN="$(charon toolchain-version)"
+          echo "Charon Rust toolchain: ${TOOLCHAIN}"
+          echo "toolchain=${TOOLCHAIN}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain required by Charon
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.charon-env.outputs.toolchain }}
+          components: rustc-dev, llvm-tools, rust-src, miri
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@f0deed1e0edfc6a9be95417288c0e1099b1eeec3 # v2.7.7
+
+      - name: Cache Charon Miri sysroot
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/charon
+          key: ${{ runner.os }}-${{ runner.arch }}-charon-sysroot-${{ steps.charon-env.outputs.toolchain }}
+
+      - name: Run Aeneas extraction
+        run: just verify-extract
+
+      - name: Verify no extraction drift
+        run: |
+          rm -f verification/lean/ShamirProofs/Generated/*_Template.lean
+          if ! git diff --exit-code \
+            verification/lean/ShamirProofs/Generated/Types.lean \
+            verification/lean/ShamirProofs/Generated/Funs.lean; then
+            echo "::error::Generated Aeneas Lean files differ from committed files. Run 'just verify-extract' locally and update proofs."
+            exit 1
+          fi
+
+  lean-proofs:
+    name: Lean 4 Kernel & Axiom Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
+      - name: Cache Lean toolchain and Lake packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            verification/lean/.lake
+            ~/.elan
+          key: ${{ runner.os }}-lean-${{ hashFiles('verification/lean/lean-toolchain', 'verification/lean/lake-manifest.json') }}
+          restore-keys: |
+            ${{ runner.os }}-lean-
+
+      - name: Install Lean 4 via elan
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | \
+              sh -s -- -y --default-toolchain none --no-modify-path
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          (cd verification/lean && lean --version && lake --version)
+
+      - name: Fetch Mathlib prebuilt .olean cache
+        run: cd verification/lean && lake exe cache get
+
+      - name: Build Lean 4 proofs and verify AxiomCheck
+        run: just verify-lean

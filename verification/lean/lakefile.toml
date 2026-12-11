@@ -1,0 +1,12 @@
+name = "shamir_proofs"
+version = "0.1.0"
+defaultTargets = ["ShamirProofs"]
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/AeneasVerif/aeneas.git"
+subDir = "backends/lean"
+rev = "0a8562fa5bf989a4ecfd7d89af51f6b70509142b"
+
+[[lean_lib]]
+name = "ShamirProofs"

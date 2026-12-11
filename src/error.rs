@@ -80,3 +80,38 @@ pub enum ShamirError {
 }
 
 pub type Result<T> = core::result::Result<T, ShamirError>;
+
+impl From<crate::core_math::CoreError> for ShamirError {
+    fn from(err: crate::core_math::CoreError) -> Self {
+        match err {
+            crate::core_math::CoreError::InvalidShareIndex(idx) => {
+                ShamirError::InvalidShareIndex(idx)
+            }
+            crate::core_math::CoreError::InvalidShareFormat => ShamirError::InvalidShareFormat,
+            crate::core_math::CoreError::InconsistentShareLength => {
+                ShamirError::InconsistentShareLength
+            }
+            crate::core_math::CoreError::InvalidConfigChunkSize => ShamirError::InvalidConfig(
+                alloc::format!(
+                    "Chunk size must be between 1 and {} bytes",
+                    crate::config::MAX_CONFIG_CHUNK_SIZE
+                ),
+            ),
+            crate::core_math::CoreError::InvalidConfigCompressionWithoutIntegrity => {
+                ShamirError::InvalidConfig(
+                    "Compression cannot be enabled without integrity checking".into(),
+                )
+            }
+            crate::core_math::CoreError::InvalidConfigAuthKeyWithoutIntegrity => {
+                ShamirError::InvalidConfig(
+                    "An authentication key requires integrity checking; without it no digest is produced and the key is never used".into(),
+                )
+            }
+            crate::core_math::CoreError::InvalidConfigCompressFeatureDisabled => {
+                ShamirError::InvalidConfig(
+                    "Compression requested but crate was compiled without 'compress' feature".into(),
+                )
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 use crate::Zeroizing;
-use crate::error::{Result, ShamirError};
-use alloc::format;
+use crate::core_math::{CORE_MAX_CONFIG_CHUNK_SIZE, validate_config_fields};
+use crate::error::Result;
 use core::fmt;
 
 /// Processing mode for share operations
@@ -66,7 +66,7 @@ impl Default for Config {
 }
 
 /// Maximum allowed chunk size for streaming and configuration (64 MiB)
-pub const MAX_CONFIG_CHUNK_SIZE: usize = 64 * 1024 * 1024;
+pub const MAX_CONFIG_CHUNK_SIZE: usize = CORE_MAX_CONFIG_CHUNK_SIZE;
 
 /// Default maximum cumulative decompressed bytes allowed during streaming reconstruction (1 GiB)
 pub const MAX_DEFAULT_STREAM_DECOMPRESSED_SIZE: u64 = 1024 * 1024 * 1024;
@@ -121,11 +121,7 @@ impl Config {
 
     /// Sets the chunk size
     pub fn with_chunk_size(mut self, size: usize) -> Result<Self> {
-        if size == 0 || size > MAX_CONFIG_CHUNK_SIZE {
-            return Err(ShamirError::InvalidConfig(format!(
-                "Chunk size must be between 1 and {MAX_CONFIG_CHUNK_SIZE} bytes"
-            )));
-        }
+        validate_config_fields(size, false, true, false, true)?;
         self.chunk_size = size;
         Ok(self)
     }
@@ -177,31 +173,13 @@ impl Config {
 
     /// Validates the configuration
     pub fn validate(&self) -> Result<()> {
-        if self.chunk_size == 0 || self.chunk_size > MAX_CONFIG_CHUNK_SIZE {
-            return Err(ShamirError::InvalidConfig(format!(
-                "Chunk size must be between 1 and {MAX_CONFIG_CHUNK_SIZE} bytes"
-            )));
-        }
-
-        if self.compression && !self.integrity_check {
-            return Err(ShamirError::InvalidConfig(
-                "Compression cannot be enabled without integrity checking".into(),
-            ));
-        }
-
-        if self.authentication_key.is_some() && !self.integrity_check {
-            return Err(ShamirError::InvalidConfig(
-                "An authentication key requires integrity checking; without it no digest is produced and the key is never used".into(),
-            ));
-        }
-
-        #[cfg(not(feature = "compress"))]
-        if self.compression {
-            return Err(ShamirError::InvalidConfig(
-                "Compression requested but crate was compiled without 'compress' feature".into(),
-            ));
-        }
-
+        validate_config_fields(
+            self.chunk_size,
+            self.compression,
+            self.integrity_check,
+            self.authentication_key.is_some(),
+            cfg!(feature = "compress"),
+        )?;
         Ok(())
     }
 }

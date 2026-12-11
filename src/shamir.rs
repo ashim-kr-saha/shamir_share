@@ -1,4 +1,5 @@
 use crate::config::{Config, SplitMode};
+use crate::core_math::{self, CORE_MAX_SHARE_DATA_LEN, CORE_SHARE_WIRE_VERSION, ShareMeta};
 use crate::error::{Result, ShamirError};
 use crate::finite_field::FiniteField;
 
@@ -203,19 +204,14 @@ impl core::convert::TryFrom<ShareHelper> for Share {
     type Error = ShamirError;
 
     fn try_from(mut h: ShareHelper) -> core::result::Result<Self, Self::Error> {
-        if h.index == 0
-            || h.index > h.total_shares
-            || h.threshold < 2
-            || h.threshold > h.total_shares
-        {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if h.compression && !h.integrity_check {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if h.data.is_empty() || h.data.len() > MAX_SHARE_DATA_LEN {
-            return Err(ShamirError::InvalidShareFormat);
-        }
+        let meta = ShareMeta {
+            index: h.index,
+            threshold: h.threshold,
+            total_shares: h.total_shares,
+            integrity_check: h.integrity_check,
+            compression: h.compression,
+        };
+        core_math::validate_share_meta(meta, h.data.len())?;
         Ok(Self {
             index: h.index,
             data: core::mem::take(&mut h.data),
@@ -230,9 +226,9 @@ impl core::convert::TryFrom<ShareHelper> for Share {
 /// Magic bytes for canonical binary serialized shares ("SHS1")
 pub const SHARE_WIRE_MAGIC: &[u8; 4] = b"SHS1";
 /// Wire format version for binary serialized shares (version 3)
-pub const SHARE_WIRE_VERSION: u8 = 3;
+pub const SHARE_WIRE_VERSION: u8 = CORE_SHARE_WIRE_VERSION;
 /// Maximum allowed share data length for deserialization (64 MiB)
-pub const MAX_SHARE_DATA_LEN: usize = 64 * 1024 * 1024;
+pub const MAX_SHARE_DATA_LEN: usize = CORE_MAX_SHARE_DATA_LEN;
 
 impl ConstantTimeEq for Share {
     fn ct_eq(&self, other: &Self) -> subtle::Choice {
@@ -255,6 +251,17 @@ impl PartialEq for Share {
 impl Eq for Share {}
 
 impl Share {
+    #[inline]
+    fn core_meta(&self) -> ShareMeta {
+        ShareMeta {
+            index: self.index,
+            threshold: self.threshold,
+            total_shares: self.total_shares,
+            integrity_check: self.integrity_check,
+            compression: self.compression,
+        }
+    }
+
     /// Creates a new share with the given parameters after validating invariants
     pub fn new(
         index: u8,
@@ -264,15 +271,14 @@ impl Share {
         integrity_check: bool,
         compression: bool,
     ) -> Result<Self> {
-        if index == 0 || index > total_shares || threshold < 2 || threshold > total_shares {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if compression && !integrity_check {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if data.is_empty() || data.len() > MAX_SHARE_DATA_LEN {
-            return Err(ShamirError::InvalidShareFormat);
-        }
+        let meta = ShareMeta {
+            index,
+            threshold,
+            total_shares,
+            integrity_check,
+            compression,
+        };
+        core_math::validate_share_meta(meta, data.len())?;
         Ok(Self {
             index,
             data,
@@ -335,40 +341,17 @@ impl Share {
     /// older wire formats (v1/v2) are rejected by [`from_bytes`](Self::from_bytes) with
     /// [`ShamirError::InvalidShareFormat`]. Unknown future versions will similarly fail closed.
     pub fn to_bytes(&self) -> Result<Zeroizing<Vec<u8>>> {
-        if self.index == 0 || self.index > self.total_shares {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if self.threshold < 2 || self.threshold > self.total_shares {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if self.compression && !self.integrity_check {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        let data_len = self.data.len();
-        if data_len == 0 || data_len > MAX_SHARE_DATA_LEN {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        let len_u32 = u32::try_from(data_len).map_err(|_| ShamirError::InvalidShareFormat)?;
+        let meta = self.core_meta();
+        core_math::validate_share_meta(meta, self.data.len())?;
+        let total_len = core_math::encoded_share_len(self.data.len())?;
         let mut bytes = Vec::new();
         bytes
-            .try_reserve_exact(13 + data_len)
+            .try_reserve_exact(total_len)
             .map_err(|_| ShamirError::AllocationFailed {
                 operation: "share wire serialization",
             })?;
-        bytes.extend_from_slice(SHARE_WIRE_MAGIC);
-        bytes.push(SHARE_WIRE_VERSION);
-
-        let integrity_flag = if self.integrity_check { 1 } else { 0 };
-        let compression_flag = if self.compression { 2 } else { 0 };
-        let flags = integrity_flag | compression_flag;
-        bytes.push(flags);
-
-        bytes.push(self.index);
-        bytes.push(self.threshold);
-        bytes.push(self.total_shares);
-
-        bytes.extend_from_slice(&len_u32.to_le_bytes());
-        bytes.extend_from_slice(&self.data);
+        bytes.resize(total_len, 0);
+        core_math::encode_share_into(&mut bytes, meta, &self.data)?;
         Ok(Zeroizing::new(bytes))
     }
 
@@ -377,55 +360,22 @@ impl Share {
     /// Validates magic bytes, format version, flags, index, threshold, total_shares,
     /// length prefixes, and verifies that there are no truncated or trailing bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        if bytes.len() < 13 {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-
-        if &bytes[0..4] != SHARE_WIRE_MAGIC {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-
-        if bytes[4] != SHARE_WIRE_VERSION {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-
-        let flags = bytes[5];
-        if (flags & !0b11) != 0 {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        let integrity_check = (flags & 1) != 0;
-        let compression = (flags & 2) != 0;
-        if compression && !integrity_check {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-
-        let index = bytes[6];
-        let threshold = bytes[7];
-        let total_shares = bytes[8];
-
-        if index == 0 || index > total_shares || threshold < 2 || threshold > total_shares {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-
-        let len = u32::from_le_bytes([bytes[9], bytes[10], bytes[11], bytes[12]]) as usize;
-        if len == 0 || len > MAX_SHARE_DATA_LEN || bytes.len() != 13 + len {
-            return Err(ShamirError::InvalidShareFormat);
-        }
+        let (meta, payload) = core_math::decode_share_slice(bytes)?;
 
         let mut data = Vec::new();
-        data.try_reserve_exact(len)
+        data.try_reserve_exact(payload.len())
             .map_err(|_| ShamirError::AllocationFailed {
                 operation: "share wire deserialization",
             })?;
-        data.extend_from_slice(&bytes[13..13 + len]);
+        data.extend_from_slice(payload);
 
         Ok(Self {
-            index,
+            index: meta.index,
             data,
-            threshold,
-            total_shares,
-            integrity_check,
-            compression,
+            threshold: meta.threshold,
+            total_shares: meta.total_shares,
+            integrity_check: meta.integrity_check,
+            compression: meta.compression,
         })
     }
 
@@ -467,22 +417,13 @@ impl Share {
     /// Returns [`ShamirError::InconsistentShareLength`] if `delta.data.len() != self.data.len()`.
     #[cfg(feature = "refresh")]
     pub fn apply_refresh_delta(&mut self, delta: &Share) -> Result<()> {
-        if self.index != delta.index {
-            return Err(ShamirError::InvalidShareIndex(delta.index));
-        }
-        if self.threshold != delta.threshold
-            || self.total_shares != delta.total_shares
-            || self.integrity_check != delta.integrity_check
-            || self.compression != delta.compression
-        {
-            return Err(ShamirError::InvalidShareFormat);
-        }
-        if delta.data.len() != self.data.len() {
-            return Err(ShamirError::InconsistentShareLength);
-        }
-        for (b, d) in self.data.iter_mut().zip(&delta.data) {
-            *b ^= d;
-        }
+        core_math::validate_refresh_metadata(
+            self.core_meta(),
+            delta.core_meta(),
+            self.data.len(),
+            delta.data.len(),
+        )?;
+        core_math::xor_slices_in_place(&mut self.data, &delta.data)?;
         Ok(())
     }
 }
@@ -1090,19 +1031,14 @@ impl ShamirShare {
 
                 let shares: Vec<Share> = iter
                     .map(|x_val| {
-                        let x = FiniteField::new(x_val);
                         let share_data: Vec<u8> = (0..secret_len)
                             .map(|byte_idx| {
-                                let mut acc =
-                                    FiniteField::new(coefficients[byte_idx * (t - 1) + (t - 2)]);
-                                for j in (1..t - 1).rev() {
-                                    let coeff = FiniteField::new(
-                                        coefficients[byte_idx * (t - 1) + (j - 1)],
-                                    );
-                                    acc = acc * x + coeff;
-                                }
-                                acc = acc * x + FiniteField::new(data[byte_idx]);
-                                acc.0
+                                let coeff_start = byte_idx * (t - 1);
+                                core_math::eval_poly_horner(
+                                    data[byte_idx],
+                                    &coefficients[coeff_start..coeff_start + (t - 1)],
+                                    x_val,
+                                )
                             })
                             .collect();
 
@@ -2191,16 +2127,14 @@ impl ShamirShare {
             rng.fill_bytes(&mut strip_coeffs[..strip_num_coeffs]);
 
             for (i, dest) in destination_buffers.iter_mut().enumerate() {
-                let x = FiniteField::new((i + 1) as u8);
+                let x_val = (i + 1) as u8;
                 for (byte_idx, &data_byte) in chunk_slice.iter().enumerate() {
                     let offset = byte_idx * (t - 1);
-                    let mut acc = FiniteField::new(strip_coeffs[offset + (t - 2)]);
-                    for j in (1..t - 1).rev() {
-                        let coeff = FiniteField::new(strip_coeffs[offset + (j - 1)]);
-                        acc = acc * x + coeff;
-                    }
-                    acc = acc * x + FiniteField::new(data_byte);
-                    dest.push(acc.0);
+                    dest.push(core_math::eval_poly_horner(
+                        data_byte,
+                        &strip_coeffs[offset..offset + (t - 1)],
+                        x_val,
+                    ));
                 }
             }
         }
@@ -2214,62 +2148,16 @@ impl ShamirShare {
     /// Used by both reconstruction methods to compute coefficients once per operation.
     #[inline]
     fn compute_lagrange_coefficients_from_indices(indices: &[u8]) -> Result<Vec<FiniteField>> {
-        for &x in indices {
-            if x == 0 {
-                return Err(ShamirError::InvalidShareIndex(0));
-            }
-        }
-
-        for i in 0..indices.len() {
-            for j in (i + 1)..indices.len() {
-                if indices[i] == indices[j] {
-                    return Err(ShamirError::InvalidShareFormat);
-                }
-            }
-        }
-
-        let xs: Vec<FiniteField> = indices.iter().map(|&idx| FiniteField::new(idx)).collect();
-        let p = xs.iter().fold(FiniteField::new(1), |acc, &x| acc * x);
-        let lagrange_coefficients: Result<Vec<FiniteField>> = xs
-            .iter()
-            .enumerate()
-            .map(|(i, &x_i)| {
-                let x_i_inv = x_i.inverse().ok_or(ShamirError::InvalidShareIndex(0))?;
-                let numerator = p * x_i_inv;
-                let mut denominator = FiniteField::new(1);
-                for (j, &x_j) in xs.iter().enumerate() {
-                    if i != j {
-                        denominator = denominator * (x_i + x_j);
-                    }
-                }
-                denominator
-                    .inverse()
-                    .ok_or(ShamirError::InvalidShareFormat)
-                    .map(|inv| numerator * inv)
-            })
-            .collect();
-
-        lagrange_coefficients
+        Ok(core_math::compute_lagrange_coefficients_from_indices(
+            indices,
+        )?)
     }
 
     #[inline]
     fn compute_lagrange_basis_at_target(indices: &[u8], target_x: u8) -> Result<Vec<FiniteField>> {
-        let xs: Vec<FiniteField> = indices.iter().map(|&idx| FiniteField::new(idx)).collect();
-        let target = FiniteField::new(target_x);
-        let mut basis = Vec::with_capacity(xs.len());
-        for (i, &x_i) in xs.iter().enumerate() {
-            let mut num = FiniteField::new(1);
-            let mut den = FiniteField::new(1);
-            for (j, &x_j) in xs.iter().enumerate() {
-                if i != j {
-                    num = num * (target + x_j);
-                    den = den * (x_i + x_j);
-                }
-            }
-            let den_inv = den.inverse().ok_or(ShamirError::InvalidShareFormat)?;
-            basis.push(num * den_inv);
-        }
-        Ok(basis)
+        Ok(core_math::compute_lagrange_basis_at_target(
+            indices, target_x,
+        )?)
     }
 
     /// Helper method to compute Lagrange coefficients from borrowed `ShareView`s without allocation
@@ -2328,22 +2216,23 @@ impl ShamirShare {
                 .as_mut_slice()
                 .par_chunks_mut(4096)
                 .enumerate()
-                .for_each(|(chunk_idx, slice)| {
+                .try_for_each(|(chunk_idx, slice)| {
                     let offset = chunk_idx * 4096;
                     for (view, &coeff) in views.iter().zip(&lagrange_coefficients) {
-                        for (i, byte) in slice.iter_mut().enumerate() {
-                            *byte ^= (coeff * FiniteField::new(view.data[offset + i])).0;
-                        }
+                        core_math::xor_scaled_slice(
+                            slice,
+                            coeff,
+                            &view.data[offset..offset + slice.len()],
+                        )?;
                     }
-                });
+                    core::result::Result::<(), core_math::CoreError>::Ok(())
+                })?;
             return Ok(output_buffer);
         }
 
         let _ = mode;
         for (view, &coeff) in views.iter().zip(&lagrange_coefficients) {
-            for (i, byte) in output_buffer.iter_mut().enumerate() {
-                *byte ^= (coeff * FiniteField::new(view.data[i])).0;
-            }
+            core_math::xor_scaled_slice(&mut output_buffer, coeff, view.data)?;
         }
 
         Ok(output_buffer)
@@ -2401,16 +2290,13 @@ impl ShamirShare {
             rng.fill_bytes(&mut strip_coeffs[..strip_num_coeffs]);
 
             for (i, &index) in share_indices.iter().enumerate() {
-                let x = FiniteField::new(index);
                 for byte_idx in 0..strip_len {
                     let coeff_offset = byte_idx * (t - 1);
-                    let mut acc = FiniteField::new(strip_coeffs[coeff_offset + (t - 2)]);
-                    for j in (1..t - 1).rev() {
-                        let coeff = FiniteField::new(strip_coeffs[coeff_offset + (j - 1)]);
-                        acc = acc * x + coeff;
-                    }
-                    acc = acc * x;
-                    delta_shares[i].push(acc.0);
+                    delta_shares[i].push(core_math::eval_poly_horner(
+                        0,
+                        &strip_coeffs[coeff_offset..coeff_offset + (t - 1)],
+                        index,
+                    ));
                 }
             }
             offset += strip_len;
@@ -2665,19 +2551,17 @@ impl Iterator for Dealer {
             return None;
         }
 
-        let x = FiniteField::new(self.current_x);
         let secret_len = self.data.len();
         let t = self.threshold as usize;
 
         let share_data: Vec<u8> = (0..secret_len)
             .map(|byte_idx| {
-                let mut acc = FiniteField::new(self.coefficients[byte_idx * (t - 1) + (t - 2)]);
-                for j in (1..t - 1).rev() {
-                    let coeff = FiniteField::new(self.coefficients[byte_idx * (t - 1) + (j - 1)]);
-                    acc = acc * x + coeff;
-                }
-                acc = acc * x + FiniteField::new(self.data[byte_idx]);
-                acc.0
+                let coeff_start = byte_idx * (t - 1);
+                core_math::eval_poly_horner(
+                    self.data[byte_idx],
+                    &self.coefficients[coeff_start..coeff_start + (t - 1)],
+                    self.current_x,
+                )
             })
             .collect();
 

@@ -186,6 +186,7 @@ impl<T: ZeroizeFallback> core::ops::DerefMut for Zeroizing<T> {
 }
 
 mod config;
+mod core_math;
 mod error;
 mod finite_field;
 #[cfg(feature = "hsss")]

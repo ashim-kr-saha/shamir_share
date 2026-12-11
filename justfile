@@ -75,7 +75,7 @@ audit-full:
     echo "==> 9/13: fuzz manifest check"
     cargo check --locked --manifest-path fuzz/Cargo.toml
     echo "==> 10/13: package exclusions check"
-    cargo package --list --allow-dirty | grep -E '(deny\.toml|\.gitignore|CONTRIBUTING\.md|AUDIT\.md)' && { echo "Package contains excluded files!"; exit 1; } || true
+    cargo package --list --allow-dirty | grep -E '(deny\.toml|\.gitignore|CONTRIBUTING\.md|AUDIT\.md|^verification(/|$))' && { echo "Package contains excluded files!"; exit 1; } || true
     echo "==> 11/13: cargo audit & cargo deny"
     cargo audit
     cargo deny --all-features check
@@ -228,3 +228,53 @@ release version:
     cargo build --release --locked
     git tag -a v{{version}} -m "Release {{version}}"
     echo "Release v{{version}} created"
+
+# Re-extract Charon LLBC and Aeneas Lean model from pure core math modules
+verify-extract:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v charon >/dev/null 2>&1 || { echo "charon not found in PATH"; exit 1; }
+    command -v aeneas >/dev/null 2>&1 || { echo "aeneas not found in PATH"; exit 1; }
+    charon cargo --preset=aeneas \
+      --start-from shamir_share::finite_field \
+      --start-from shamir_share::core_math \
+      --opaque subtle \
+      --dest-file verification/shamir_core.llbc \
+      -- --no-default-features --locked
+    aeneas -backend lean -split-files -dest verification/lean -subdir ShamirProofs/Generated verification/shamir_core.llbc
+    echo "Extraction complete: verification/shamir_core.llbc -> verification/lean/ShamirProofs/Generated/"
+
+# Build Lean 4 proofs and enforce zero sorry and standard axioms only
+verify-lean:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v lake >/dev/null 2>&1 || { echo "lake not found in PATH"; exit 1; }
+    python3 - <<'PY'
+    import pathlib, re, sys
+    for p in sorted(pathlib.Path("verification/lean/ShamirProofs").rglob("*.lean")):
+        txt = p.read_text()
+        for m in re.finditer(r"\b(sorry|admit)\b", txt):
+            line = txt[:m.start()].count("\n") + 1
+            sys.exit(f"ERROR: Found {m.group(0)} in {p}:{line}")
+    PY
+    (cd verification/lean && lake build ShamirProofs)
+    AXIOM_OUT="$(cd verification/lean && lake env lean ShamirProofs/AxiomCheck.lean 2>&1)"
+    echo "${AXIOM_OUT}"
+    python3 - "${AXIOM_OUT}" <<'PY'
+    import re, sys
+    text = sys.argv[1]
+    allowed = {"propext", "Classical.choice", "Quot.sound"}
+    forbidden = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}
+    decls = re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", text, flags=re.S)
+    no_ax = re.findall(r"'([^']+)' does not depend on any axioms", text)
+    if not decls and not no_ax:
+        sys.exit("ERROR: AxiomCheck.lean produced no axiom dependency output!")
+    for name, ax_str in decls:
+        axs = {a.strip() for a in ax_str.split(",") if a.strip()}
+        if (axs & forbidden) or (axs - allowed):
+            sys.exit(f"ERROR: {name} uses disallowed axioms: {sorted(axs)}")
+    print(f"AxiomCheck PASSED: {len(decls) + len(no_ax)} theorems verified with standard Lean axioms only.")
+    PY
+
+# Run full formal verification pipeline (Charon/Aeneas extraction + Lean 4 proofs + AxiomCheck)
+verify: verify-extract verify-lean

@@ -22,6 +22,7 @@ exclude = [
     "fuzz",
     "justfile",
     "run_streaming_benchmarks.sh",
+    "verification",
 ]
 
 [features]
