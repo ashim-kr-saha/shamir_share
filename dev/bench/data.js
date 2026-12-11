@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795216332229,
+  "lastUpdate": 1796967960561,
   "repoUrl": "https://github.com/ashim-kr-saha/shamir_share",
   "entries": {
     "Benchmark": [
@@ -767,6 +767,390 @@ window.BENCHMARK_DATA = {
             "name": "streaming_integrity_check/without_integrity_check",
             "value": 17649960,
             "range": "± 51171",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ashimsaha2311@gmail.com",
+            "name": "Ashim",
+            "username": "ashim-kr-saha"
+          },
+          "committer": {
+            "email": "ashimsaha2311@gmail.com",
+            "name": "Ashim",
+            "username": "ashim-kr-saha"
+          },
+          "distinct": true,
+          "id": "22020b71f669a8c5a23414b0b7bcdc5d8d982b08",
+          "message": "feat(verification): add Aeneas + Lean 4 formal verification and CI gates\n\n- Extract pure core math into src/core_math.rs and verify GF(2^8), polynomial evaluation, Lagrange reconstruction, proactive refresh, wire format, and config validation in Lean 4 via Charon + Aeneas\n- Add transparent subtle models in External/, zero-sorry proofs in Proofs/, and 68 standard-axiom-only checks in AxiomCheck.lean\n- Document trusted computing base in verification/TRUSTED_BASE.md and add verify-extract, verify-lean, and verify recipes in justfile\n- Add .github/workflows/formal_verification.yml (aeneas-drift-check and lean-proofs) and update ci.yml with package exclusion and core_math Miri checks",
+          "timestamp": "2026-12-11T10:56:23+05:30",
+          "tree_id": "88326fe19ba337b318c1caacc9b8e53174aa080f",
+          "url": "https://github.com/ashim-kr-saha/shamir_share/commit/22020b71f669a8c5a23414b0b7bcdc5d8d982b08"
+        },
+        "date": 1796967959944,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "split 1024 bytes",
+            "value": 9390387,
+            "range": "± 59848",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct secret",
+            "value": 12928,
+            "range": "± 336",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Simple/simple_scheme/1024_bytes",
+            "value": 740930,
+            "range": "± 4320",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Simple/simple_scheme/10240_bytes",
+            "value": 6998308,
+            "range": "± 109590",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Simple/simple_scheme/102400_bytes",
+            "value": 69542335,
+            "range": "± 138935",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Complex/complex_scheme/1024_bytes",
+            "value": 8377933,
+            "range": "± 34596",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Complex/complex_scheme/10240_bytes",
+            "value": 79270271,
+            "range": "± 258489",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Complex/complex_scheme/102400_bytes",
+            "value": 792376989,
+            "range": "± 1344690",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Large Secrets/complex_hierarchy_100KB",
+            "value": 491966389,
+            "range": "± 1964389",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Simple/simple_scheme/1024_bytes",
+            "value": 71404,
+            "range": "± 114",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Simple/simple_scheme/10240_bytes",
+            "value": 650793,
+            "range": "± 987",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Simple/simple_scheme/102400_bytes",
+            "value": 6449825,
+            "range": "± 15826",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Complex/complex_scheme/1024_bytes",
+            "value": 142339,
+            "range": "± 1405",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Complex/complex_scheme/10240_bytes",
+            "value": 1290985,
+            "range": "± 7297",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Complex/complex_scheme/102400_bytes",
+            "value": 12778873,
+            "range": "± 35478",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Collaboration/president_alone",
+            "value": 71392,
+            "range": "± 327",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Collaboration/vp_executive_collaboration",
+            "value": 71415,
+            "range": "± 1029",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Collaboration/all_levels_together",
+            "value": 452677,
+            "range": "± 1735",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS vs Shamir Comparison/regular_shamir_1KB",
+            "value": 232203,
+            "range": "± 1999",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS vs Shamir Comparison/hsss_workflow_1KB",
+            "value": 233589,
+            "range": "± 494",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Scheme Creation/simple_scheme_creation",
+            "value": 165,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Scheme Creation/complex_scheme_creation",
+            "value": 590,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_1024_bytes",
+            "value": 188817,
+            "range": "± 2217",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_10240_bytes",
+            "value": 1781956,
+            "range": "± 14211",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_102400_bytes",
+            "value": 17713851,
+            "range": "± 19378",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_1048576_bytes",
+            "value": 186262916,
+            "range": "± 800277",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_1024_bytes",
+            "value": 43192,
+            "range": "± 446",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_10240_bytes",
+            "value": 394916,
+            "range": "± 2185",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_102400_bytes",
+            "value": 3914261,
+            "range": "± 12012",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_1048576_bytes",
+            "value": 40060120,
+            "range": "± 36851",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_1024_bytes",
+            "value": 232154,
+            "range": "± 1833",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_10240_bytes",
+            "value": 2176618,
+            "range": "± 6986",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_102400_bytes",
+            "value": 21636457,
+            "range": "± 208080",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_1048576_bytes",
+            "value": 226376964,
+            "range": "± 205711",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/10_shares",
+            "value": 1938813,
+            "range": "± 6874",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/50_shares",
+            "value": 46876601,
+            "range": "± 421777",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/100_shares",
+            "value": 186532733,
+            "range": "± 259965",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/200_shares",
+            "value": 744374195,
+            "range": "± 1296032",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/256_bytes",
+            "value": 14279152,
+            "range": "± 253144",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/1024_bytes",
+            "value": 46879696,
+            "range": "± 46112",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/4096_bytes",
+            "value": 177240931,
+            "range": "± 521431",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/16384_bytes",
+            "value": 698879076,
+            "range": "± 2694335",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_vs_split/split_100_shares",
+            "value": 184503581,
+            "range": "± 205768",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_vs_split/refresh_100_shares",
+            "value": 186525913,
+            "range": "± 156223",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/1024_bytes",
+            "value": 1517220,
+            "range": "± 11090",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/10240_bytes",
+            "value": 3017417,
+            "range": "± 18873",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/102400_bytes",
+            "value": 18864475,
+            "range": "± 89414",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/1048576_bytes",
+            "value": 187258754,
+            "range": "± 726513",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/1024_bytes",
+            "value": 108879,
+            "range": "± 2371",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/10240_bytes",
+            "value": 487116,
+            "range": "± 7184",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/102400_bytes",
+            "value": 4289102,
+            "range": "± 22155",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/1048576_bytes",
+            "value": 43640224,
+            "range": "± 142160",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Streaming vs In-Memory Comparison/in_memory_workflow_100KB",
+            "value": 21641483,
+            "range": "± 182368",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Streaming vs In-Memory Comparison/streaming_workflow_100KB",
+            "value": 21618643,
+            "range": "± 106164",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/1024_bytes",
+            "value": 20822596,
+            "range": "± 20557",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/4096_bytes",
+            "value": 18185727,
+            "range": "± 61397",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/16384_bytes",
+            "value": 17197866,
+            "range": "± 82947",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/65536_bytes",
+            "value": 16939364,
+            "range": "± 113628",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "streaming_integrity_check/with_integrity_check",
+            "value": 21621222,
+            "range": "± 125587",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "streaming_integrity_check/without_integrity_check",
+            "value": 21466866,
+            "range": "± 87275",
             "unit": "ns/iter"
           }
         ]
