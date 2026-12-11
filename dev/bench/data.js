@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796967960561,
+  "lastUpdate": 1796969055627,
   "repoUrl": "https://github.com/ashim-kr-saha/shamir_share",
   "entries": {
     "Benchmark": [
@@ -1151,6 +1151,390 @@ window.BENCHMARK_DATA = {
             "name": "streaming_integrity_check/without_integrity_check",
             "value": 21466866,
             "range": "± 87275",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ashimsaha2311@gmail.com",
+            "name": "Ashim",
+            "username": "ashim-kr-saha"
+          },
+          "committer": {
+            "email": "ashimsaha2311@gmail.com",
+            "name": "Ashim",
+            "username": "ashim-kr-saha"
+          },
+          "distinct": true,
+          "id": "dd0b37d3c6dfdcc5c69c3afdf8393c144fbf3430",
+          "message": "chore: allow BSD-2-Clause license in cargo-deny configuration",
+          "timestamp": "2026-12-11T11:15:06+05:30",
+          "tree_id": "6127c3a18c9a489bc4379d478ee8ad61410eb035",
+          "url": "https://github.com/ashim-kr-saha/shamir_share/commit/dd0b37d3c6dfdcc5c69c3afdf8393c144fbf3430"
+        },
+        "date": 1796969055134,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "split 1024 bytes",
+            "value": 8963189,
+            "range": "± 93107",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct secret",
+            "value": 12690,
+            "range": "± 66",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Simple/simple_scheme/1024_bytes",
+            "value": 690463,
+            "range": "± 1557",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Simple/simple_scheme/10240_bytes",
+            "value": 6523950,
+            "range": "± 20015",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Simple/simple_scheme/102400_bytes",
+            "value": 64910199,
+            "range": "± 161277",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Complex/complex_scheme/1024_bytes",
+            "value": 7498795,
+            "range": "± 15723",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Complex/complex_scheme/10240_bytes",
+            "value": 70984712,
+            "range": "± 155903",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Complex/complex_scheme/102400_bytes",
+            "value": 710935329,
+            "range": "± 1449611",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Split Large Secrets/complex_hierarchy_100KB",
+            "value": 441108170,
+            "range": "± 942183",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Simple/simple_scheme/1024_bytes",
+            "value": 73087,
+            "range": "± 391",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Simple/simple_scheme/10240_bytes",
+            "value": 667289,
+            "range": "± 2087",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Simple/simple_scheme/102400_bytes",
+            "value": 6608491,
+            "range": "± 25809",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Complex/complex_scheme/1024_bytes",
+            "value": 145714,
+            "range": "± 565",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Complex/complex_scheme/10240_bytes",
+            "value": 1324091,
+            "range": "± 5500",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Complex/complex_scheme/102400_bytes",
+            "value": 13100662,
+            "range": "± 50900",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Collaboration/president_alone",
+            "value": 73054,
+            "range": "± 1162",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Collaboration/vp_executive_collaboration",
+            "value": 73016,
+            "range": "± 161",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Reconstruct Collaboration/all_levels_together",
+            "value": 464898,
+            "range": "± 1785",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS vs Shamir Comparison/regular_shamir_1KB",
+            "value": 223628,
+            "range": "± 799",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS vs Shamir Comparison/hsss_workflow_1KB",
+            "value": 224124,
+            "range": "± 3108",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Scheme Creation/simple_scheme_creation",
+            "value": 161,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "HSSS Scheme Creation/complex_scheme_creation",
+            "value": 614,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_1024_bytes",
+            "value": 183326,
+            "range": "± 2350",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_10240_bytes",
+            "value": 1729634,
+            "range": "± 26032",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_102400_bytes",
+            "value": 17208384,
+            "range": "± 100786",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split/split_1048576_bytes",
+            "value": 181112854,
+            "range": "± 320365",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_1024_bytes",
+            "value": 44155,
+            "range": "± 142",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_10240_bytes",
+            "value": 404172,
+            "range": "± 726",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_102400_bytes",
+            "value": 4004223,
+            "range": "± 34178",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct/reconstruct_1048576_bytes",
+            "value": 40996296,
+            "range": "± 102104",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_1024_bytes",
+            "value": 227489,
+            "range": "± 855",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_10240_bytes",
+            "value": 2134336,
+            "range": "± 8768",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_102400_bytes",
+            "value": 21216155,
+            "range": "± 43650",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "full_workflow/workflow_1048576_bytes",
+            "value": 222101407,
+            "range": "± 932063",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/10_shares",
+            "value": 1769333,
+            "range": "± 25874",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/50_shares",
+            "value": 41835121,
+            "range": "± 47575",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/100_shares",
+            "value": 166350056,
+            "range": "± 446078",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares/refresh_shares/200_shares",
+            "value": 662356626,
+            "range": "± 1309182",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/256_bytes",
+            "value": 12752693,
+            "range": "± 32178",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/1024_bytes",
+            "value": 41816458,
+            "range": "± 60821",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/4096_bytes",
+            "value": 158124334,
+            "range": "± 407004",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_shares_data_size/refresh_shares_data_size/16384_bytes",
+            "value": 623321032,
+            "range": "± 860180",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_vs_split/split_100_shares",
+            "value": 161688491,
+            "range": "± 161052",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "refresh_vs_split/refresh_100_shares",
+            "value": 166352344,
+            "range": "± 433283",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/1024_bytes",
+            "value": 1461001,
+            "range": "± 16639",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/10240_bytes",
+            "value": 3045864,
+            "range": "± 48772",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/102400_bytes",
+            "value": 19882696,
+            "range": "± 465131",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream/split_stream/1048576_bytes",
+            "value": 196442897,
+            "range": "± 4227668",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/1024_bytes",
+            "value": 106230,
+            "range": "± 405",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/10240_bytes",
+            "value": 527389,
+            "range": "± 1419",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/102400_bytes",
+            "value": 4740734,
+            "range": "± 14976",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reconstruct_stream/reconstruct_stream/1048576_bytes",
+            "value": 48146199,
+            "range": "± 157852",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Streaming vs In-Memory Comparison/in_memory_workflow_100KB",
+            "value": 21350436,
+            "range": "± 1700583",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Streaming vs In-Memory Comparison/streaming_workflow_100KB",
+            "value": 23266023,
+            "range": "± 397244",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/1024_bytes",
+            "value": 21178847,
+            "range": "± 500788",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/4096_bytes",
+            "value": 18859030,
+            "range": "± 488692",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/16384_bytes",
+            "value": 18349257,
+            "range": "± 547522",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "split_stream_chunk_sizes/chunk_size/65536_bytes",
+            "value": 18063388,
+            "range": "± 499536",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "streaming_integrity_check/with_integrity_check",
+            "value": 23188991,
+            "range": "± 404183",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "streaming_integrity_check/without_integrity_check",
+            "value": 23163337,
+            "range": "± 391253",
             "unit": "ns/iter"
           }
         ]
