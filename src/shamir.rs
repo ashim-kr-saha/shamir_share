@@ -1022,7 +1022,6 @@ impl ShamirShare {
                 let total_shares = dealer.total_shares;
                 let integrity_check = dealer.integrity_check;
                 let compression = dealer.compression;
-                let secret_len = data.len();
 
                 #[cfg(feature = "parallel")]
                 let iter = (1..=total_shares).into_par_iter();
@@ -1031,14 +1030,11 @@ impl ShamirShare {
 
                 let shares: Vec<Share> = iter
                     .map(|x_val| {
-                        let share_data: Vec<u8> = (0..secret_len)
-                            .map(|byte_idx| {
-                                let coeff_start = byte_idx * (t - 1);
-                                core_math::eval_poly_horner(
-                                    data[byte_idx],
-                                    &coefficients[coeff_start..coeff_start + (t - 1)],
-                                    x_val,
-                                )
+                        let share_data: Vec<u8> = data
+                            .iter()
+                            .zip(coefficients.chunks_exact(t - 1))
+                            .map(|(&data_byte, coeffs)| {
+                                core_math::eval_poly_horner(data_byte, coeffs, x_val)
                             })
                             .collect();
 
@@ -2128,13 +2124,11 @@ impl ShamirShare {
 
             for (i, dest) in destination_buffers.iter_mut().enumerate() {
                 let x_val = (i + 1) as u8;
-                for (byte_idx, &data_byte) in chunk_slice.iter().enumerate() {
-                    let offset = byte_idx * (t - 1);
-                    dest.push(core_math::eval_poly_horner(
-                        data_byte,
-                        &strip_coeffs[offset..offset + (t - 1)],
-                        x_val,
-                    ));
+                for (&data_byte, coeffs) in chunk_slice
+                    .iter()
+                    .zip(strip_coeffs[..strip_num_coeffs].chunks_exact(t - 1))
+                {
+                    dest.push(core_math::eval_poly_horner(data_byte, coeffs, x_val));
                 }
             }
         }
@@ -2290,13 +2284,8 @@ impl ShamirShare {
             rng.fill_bytes(&mut strip_coeffs[..strip_num_coeffs]);
 
             for (i, &index) in share_indices.iter().enumerate() {
-                for byte_idx in 0..strip_len {
-                    let coeff_offset = byte_idx * (t - 1);
-                    delta_shares[i].push(core_math::eval_poly_horner(
-                        0,
-                        &strip_coeffs[coeff_offset..coeff_offset + (t - 1)],
-                        index,
-                    ));
+                for coeffs in strip_coeffs[..strip_num_coeffs].chunks_exact(t - 1) {
+                    delta_shares[i].push(core_math::eval_poly_horner(0, coeffs, index));
                 }
             }
             offset += strip_len;
@@ -2551,17 +2540,14 @@ impl Iterator for Dealer {
             return None;
         }
 
-        let secret_len = self.data.len();
         let t = self.threshold as usize;
 
-        let share_data: Vec<u8> = (0..secret_len)
-            .map(|byte_idx| {
-                let coeff_start = byte_idx * (t - 1);
-                core_math::eval_poly_horner(
-                    self.data[byte_idx],
-                    &self.coefficients[coeff_start..coeff_start + (t - 1)],
-                    self.current_x,
-                )
+        let share_data: Vec<u8> = self
+            .data
+            .iter()
+            .zip(self.coefficients.chunks_exact(t - 1))
+            .map(|(&data_byte, coeffs)| {
+                core_math::eval_poly_horner(data_byte, coeffs, self.current_x)
             })
             .collect();
 

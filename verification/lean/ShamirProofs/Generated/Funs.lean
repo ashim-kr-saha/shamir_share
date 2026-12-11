@@ -720,8 +720,10 @@ def core_math.compute_lagrange_coefficients_from_indices
     let p1 ←
       core_math.compute_lagrange_coefficients_from_indices_loop0 indices p
         0#usize
+    let i := Slice.len indices
+    let coeffs := alloc.vec.Vec.with_capacity finite_field.FiniteField i
     core_math.compute_lagrange_coefficients_from_indices_loop1 p indices p1
-      (alloc.vec.Vec.new finite_field.FiniteField) 0#usize
+      coeffs 0#usize
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (alloc.vec.Vec finite_field.FiniteField) (core.convert.FromSame
@@ -837,51 +839,52 @@ def core_math.compute_lagrange_basis_at_target
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
     let target ← finite_field.FiniteField.new target_x
-    core_math.compute_lagrange_basis_at_target_loop0 indices target
-      (alloc.vec.Vec.new finite_field.FiniteField) 0#usize
+    let i := Slice.len indices
+    let basis := alloc.vec.Vec.with_capacity finite_field.FiniteField i
+    core_math.compute_lagrange_basis_at_target_loop0 indices target basis
+      0#usize
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (alloc.vec.Vec finite_field.FiniteField) (core.convert.FromSame
       core_math.CoreError) residual
 
 /-- [shamir_share::core_math::xor_scaled_slice]: loop body 0:
-    Source: 'src/core_math.rs', lines 190:4-194:5 -/
+    Source: 'src/core_math.rs', lines 194:4-198:5 -/
 @[rust_loop_body]
 def core_math.xor_scaled_slice_loop.body
-  (coeff : finite_field.FiniteField) (share_data : Slice Std.U8)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (coeff : finite_field.FiniteField) (len : Std.Usize)
+  (share_data : Slice Std.U8) (out : Slice Std.U8) (i : Std.Usize) :
   Result (ControlFlow ((Slice Std.U8) × Std.Usize) (Slice Std.U8))
   := do
-  let i1 := Slice.len out
-  if i < i1
+  if i < len
   then
-    let i2 ← Slice.index_usize share_data i
-    let ff ← finite_field.FiniteField.new i2
+    let i1 ← Slice.index_usize share_data i
+    let ff ← finite_field.FiniteField.new i1
     let ff1 ←
       finite_field.FiniteField.Insts.CoreOpsArithMulFiniteFieldFiniteField.mul
         coeff ff
-    let i3 ← Slice.index_usize out i
-    let i4 ← lift (i3 ^^^ ff1)
-    let s ← Slice.update out i i4
-    let i5 ← i + 1#usize
-    ok (cont (s, i5))
+    let i2 ← Slice.index_usize out i
+    let i3 ← lift (i2 ^^^ ff1)
+    let s ← Slice.update out i i3
+    let i4 ← i + 1#usize
+    ok (cont (s, i4))
   else ok (done out)
 
 /-- [shamir_share::core_math::xor_scaled_slice]: loop 0:
-    Source: 'src/core_math.rs', lines 190:4-194:5 -/
+    Source: 'src/core_math.rs', lines 194:4-198:5 -/
 @[rust_loop]
 def core_math.xor_scaled_slice_loop
-  (out : Slice Std.U8) (coeff : finite_field.FiniteField)
+  (coeff : finite_field.FiniteField) (len : Std.Usize) (out : Slice Std.U8)
   (share_data : Slice Std.U8) (i : Std.Usize) :
   Result (Slice Std.U8)
   := do
   loop
-    (fun (out1, i1) => core_math.xor_scaled_slice_loop.body coeff share_data
-      out1 i1)
+    (fun (out1, i1) => core_math.xor_scaled_slice_loop.body coeff len
+      share_data out1 i1)
     (out, i)
 
 /-- [shamir_share::core_math::xor_scaled_slice]:
-    Source: 'src/core_math.rs', lines 181:0-196:1 -/
+    Source: 'src/core_math.rs', lines 182:0-200:1 -/
 def core_math.xor_scaled_slice
   (out : Slice Std.U8) (coeff : finite_field.FiniteField)
   (share_data : Slice Std.U8) :
@@ -894,11 +897,22 @@ def core_math.xor_scaled_slice
     ok (core.result.Result.Err core_math.CoreError.InconsistentShareLength,
       out)
   else
-    let out1 ← core_math.xor_scaled_slice_loop out coeff share_data 0#usize
-    ok (core.result.Result.Ok (), out1)
+    let len := Slice.len out
+    let (out1, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
+        { «end» := len }
+    let share_data1 ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) share_data
+        { «end» := len }
+    let out2 ←
+      core_math.xor_scaled_slice_loop coeff len out1 share_data1 0#usize
+    let out3 := index_mut_back out2
+    ok (core.result.Result.Ok (), out3)
 
 /-- [shamir_share::core_math::validate_refresh_metadata]:
-    Source: 'src/core_math.rs', lines 200:0-220:1 -/
+    Source: 'src/core_math.rs', lines 204:0-224:1 -/
 def core_math.validate_refresh_metadata
   (target : core_math.ShareMeta) (delta : core_math.ShareMeta)
   (target_len : Std.Usize) (delta_len : Std.Usize) :
@@ -929,36 +943,38 @@ def core_math.validate_refresh_metadata
             else ok (core.result.Result.Ok ())
 
 /-- [shamir_share::core_math::xor_slices_in_place]: loop body 0:
-    Source: 'src/core_math.rs', lines 232:4-235:5 -/
+    Source: 'src/core_math.rs', lines 240:4-243:5 -/
 @[rust_loop_body]
 def core_math.xor_slices_in_place_loop.body
-  (delta : Slice Std.U8) (dst : Slice Std.U8) (i : Std.Usize) :
+  (len : Std.Usize) (delta : Slice Std.U8) (dst : Slice Std.U8) (i : Std.Usize)
+  :
   Result (ControlFlow ((Slice Std.U8) × Std.Usize) (Slice Std.U8))
   := do
-  let i1 := Slice.len dst
-  if i < i1
+  if i < len
   then
-    let i2 ← Slice.index_usize delta i
-    let i3 ← Slice.index_usize dst i
-    let i4 ← lift (i3 ^^^ i2)
-    let s ← Slice.update dst i i4
-    let i5 ← i + 1#usize
-    ok (cont (s, i5))
+    let i1 ← Slice.index_usize delta i
+    let i2 ← Slice.index_usize dst i
+    let i3 ← lift (i2 ^^^ i1)
+    let s ← Slice.update dst i i3
+    let i4 ← i + 1#usize
+    ok (cont (s, i4))
   else ok (done dst)
 
 /-- [shamir_share::core_math::xor_slices_in_place]: loop 0:
-    Source: 'src/core_math.rs', lines 232:4-235:5 -/
+    Source: 'src/core_math.rs', lines 240:4-243:5 -/
 @[rust_loop]
 def core_math.xor_slices_in_place_loop
-  (dst : Slice Std.U8) (delta : Slice Std.U8) (i : Std.Usize) :
+  (len : Std.Usize) (dst : Slice Std.U8) (delta : Slice Std.U8) (i : Std.Usize)
+  :
   Result (Slice Std.U8)
   := do
   loop
-    (fun (dst1, i1) => core_math.xor_slices_in_place_loop.body delta dst1 i1)
+    (fun (dst1, i1) => core_math.xor_slices_in_place_loop.body len delta dst1
+      i1)
     (dst, i)
 
 /-- [shamir_share::core_math::xor_slices_in_place]:
-    Source: 'src/core_math.rs', lines 224:0-237:1 -/
+    Source: 'src/core_math.rs', lines 229:0-245:1 -/
 def core_math.xor_slices_in_place
   (dst : Slice Std.U8) (delta : Slice Std.U8) :
   Result ((core.result.Result Unit core_math.CoreError) × (Slice Std.U8))
@@ -970,11 +986,21 @@ def core_math.xor_slices_in_place
     ok (core.result.Result.Err core_math.CoreError.InconsistentShareLength,
       dst)
   else
-    let dst1 ← core_math.xor_slices_in_place_loop dst delta 0#usize
-    ok (core.result.Result.Ok (), dst1)
+    let len := Slice.len dst
+    let (dst1, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) dst
+        { «end» := len }
+    let delta1 ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) delta
+        { «end» := len }
+    let dst2 ← core_math.xor_slices_in_place_loop len dst1 delta1 0#usize
+    let dst3 := index_mut_back dst2
+    ok (core.result.Result.Ok (), dst3)
 
 /-- [shamir_share::core_math::validate_share_meta]:
-    Source: 'src/core_math.rs', lines 240:0-258:1 -/
+    Source: 'src/core_math.rs', lines 248:0-266:1 -/
 def core_math.validate_share_meta
   («meta» : core_math.ShareMeta) (data_len : Std.Usize) :
   Result (core.result.Result Unit core_math.CoreError)
@@ -1023,7 +1049,7 @@ def core_math.validate_share_meta
               else ok (core.result.Result.Ok ())
 
 /-- [shamir_share::core_math::encoded_share_len]:
-    Source: 'src/core_math.rs', lines 261:0-266:1 -/
+    Source: 'src/core_math.rs', lines 269:0-274:1 -/
 def core_math.encoded_share_len
   (data_len : Std.Usize) :
   Result (core.result.Result Std.Usize core_math.CoreError)
@@ -1038,36 +1064,8 @@ def core_math.encoded_share_len
       let i1 ← core_math.CORE_SHARE_HEADER_LEN + data_len
       ok (core.result.Result.Ok i1)
 
-/-- [shamir_share::core_math::encode_share_into]: loop body 0:
-    Source: 'src/core_math.rs', lines 301:4-304:5 -/
-@[rust_loop_body]
-def core_math.encode_share_into_loop.body
-  (data : Slice Std.U8) (out : Slice Std.U8) (i : Std.Usize) :
-  Result (ControlFlow ((Slice Std.U8) × Std.Usize) (Slice Std.U8))
-  := do
-  let i1 := Slice.len data
-  if i < i1
-  then
-    let i2 ← Slice.index_usize data i
-    let i3 ← core_math.CORE_SHARE_HEADER_LEN + i
-    let s ← Slice.update out i3 i2
-    let i4 ← i + 1#usize
-    ok (cont (s, i4))
-  else ok (done out)
-
-/-- [shamir_share::core_math::encode_share_into]: loop 0:
-    Source: 'src/core_math.rs', lines 301:4-304:5 -/
-@[rust_loop]
-def core_math.encode_share_into_loop
-  (out : Slice Std.U8) (data : Slice Std.U8) (i : Std.Usize) :
-  Result (Slice Std.U8)
-  := do
-  loop
-    (fun (out1, i1) => core_math.encode_share_into_loop.body data out1 i1)
-    (out, i)
-
 /-- [shamir_share::core_math::encode_share_into]:
-    Source: 'src/core_math.rs', lines 269:0-307:1 -/
+    Source: 'src/core_math.rs', lines 278:0-312:1 -/
 def core_math.encode_share_into
   (out : Slice Std.U8) («meta» : core_math.ShareMeta) (data : Slice Std.U8) :
   Result ((core.result.Result Std.Usize core_math.CoreError) × (Slice Std.U8))
@@ -1122,9 +1120,14 @@ def core_math.encode_share_into
       let i17 ← len_u32 >>> 24#i32
       let i18 ← lift (i17 &&& 255#u32)
       let i19 ← lift (UScalar.cast .U8 i18)
-      let s ← Slice.update out12 12#usize i19
-      let out13 ← core_math.encode_share_into_loop s data 0#usize
-      ok (core.result.Result.Ok expected_len, out13)
+      let out13 ← Slice.update out12 12#usize i19
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out13
+          { start := core_math.CORE_SHARE_HEADER_LEN }
+      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s data
+      let out14 := index_mut_back s1
+      ok (core.result.Result.Ok expected_len, out14)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1132,7 +1135,7 @@ def core_math.encode_share_into
     ok (r1, out)
 
 /-- [shamir_share::core_math::decode_share_slice]:
-    Source: 'src/core_math.rs', lines 310:0-366:1 -/
+    Source: 'src/core_math.rs', lines 316:0-372:1 -/
 def core_math.decode_share_slice
   (bytes : Slice Std.U8) :
   Result (core.result.Result (core_math.ShareMeta × (Slice Std.U8))
@@ -1326,7 +1329,7 @@ def core_math.decode_share_slice
                                    }, payload))
 
 /-- [shamir_share::core_math::validate_config_fields]:
-    Source: 'src/core_math.rs', lines 369:0-389:1 -/
+    Source: 'src/core_math.rs', lines 375:0-395:1 -/
 def core_math.validate_config_fields
   (chunk_size : Std.Usize) (compression : Bool) (integrity_check : Bool)
   (has_auth_key : Bool) (compress_feature_enabled : Bool) :

@@ -266,89 +266,41 @@ theorem encoded_share_len_total (data_len : Usize) :
 -- `encode_share_into`
 -- ============================================================================
 
-private theorem encode_share_into_loop_spec
-    (out0 data : Slice U8)
-    (hlen : out0.length = HEADER_LEN + data.length) :
-    core_math.encode_share_into_loop out0 data 0#usize ⦃ out1 =>
-      out1.length = out0.length ∧
-      out1.val = out0.val.take HEADER_LEN ++ data.val ⦄ := by
-  let measure : (Slice U8 × Usize) → Nat := fun s => data.length - s.2.val
-  let inv : (Slice U8 × Usize) → Prop :=
-    fun (out, i) =>
-      i.val ≤ data.length ∧
-      out.length = out0.length ∧
-      (∀ k, k < HEADER_LEN → ∀ hk : k < out.length, ∀ hk0 : k < out0.length,
-        out.val[k]'hk = out0.val[k]'hk0) ∧
-      (∀ k, k < i.val → ∀ hk : out.length > HEADER_LEN + k, ∀ hkd : k < data.length,
-        out.val[HEADER_LEN + k]'hk = data.val[k]'hkd)
-  refine loop.spec_decr_nat measure inv _
-    (fun (out1, i1) => core_math.encode_share_into_loop.body data out1 i1)
-    (out0, 0#usize) ?_ ⟨by simp, rfl, fun _ _ _ _ => rfl, fun k hk => by scalar_tac⟩
-  · rintro ⟨out, i⟩ ⟨hi, houtlen, hhdr, hpay⟩
-    dsimp only
-    unfold core_math.encode_share_into_loop.body
-    by_cases hlt : i.val < data.length
-    · have hif : i < Slice.len data := hlt
-      simp only [hif, ↓reduceIte]
-      rw [slice_index_eq data i hlt, bind_ok]
-      have hh : (core_math.CORE_SHARE_HEADER_LEN).val = HEADER_LEN := by
-        unfold core_math.CORE_SHARE_HEADER_LEN HEADER_LEN; decide
-      have hadd_hdr_le : (core_math.CORE_SHARE_HEADER_LEN).val + i.val ≤ Usize.max := by
-        have hout_le : out0.length ≤ Usize.max := out0.property
-        rw [hh]
-        omega
-      rcases usize_add_eq core_math.CORE_SHARE_HEADER_LEN i hadd_hdr_le with
-        ⟨pos, hpos, hposval⟩
-      have hposval' : pos.val = HEADER_LEN + i.val := by simpa [hh] using hposval
-      have hpos_lt : pos.val < out.length := by omega
-      rw [hpos, bind_ok, slice_update_eq out pos _ hpos_lt, bind_ok]
-      have hi_max : i.val + 1 ≤ Usize.max := by scalar_tac
-      rcases usize_add_eq i 1#usize hi_max with ⟨i1, hi1, hi1val⟩
-      have hi1val' : i1.val = i.val + 1 := by simpa using hi1val
-      rw [hi1, bind_ok]
-      simp only [WP.spec_ok]
-      refine ⟨⟨by omega, by simp [houtlen], ?_, ?_⟩,
-        by change data.length - i1.val < data.length - i.val; omega⟩
-      · intro k hk hkl hk0
-        have hkne : pos.val ≠ k := by omega
-        simp only [Slice.set_val_eq, List.getElem_set_ne hkne]
-        have hk_old : k < out.length := by simpa [houtlen] using hkl
-        exact hhdr k hk hk_old hk0
-      · intro k hk hkl hkd
-        by_cases hki : k < i.val
-        · have hkne : pos.val ≠ HEADER_LEN + k := by omega
-          simp only [Slice.set_val_eq, List.getElem_set_ne hkne]
-          have hk_old : HEADER_LEN + k < out.length := by omega
-          exact hpay k hki hk_old hkd
-        · have keq : k = i.val := by omega
-          subst keq
-          have hk_set : HEADER_LEN + i.val = pos.val := by omega
-          simp only [Slice.set_val_eq, hk_set, List.getElem_set_self]
-    · have hif : ¬ (i < Slice.len data) := by simpa using hlt
-      simp only [hif, ↓reduceIte, WP.spec_ok]
-      have hieq : i.val = data.length := by omega
-      refine ⟨houtlen, ?_⟩
-      have hlen_all : out.val.length = (out0.val.take HEADER_LEN ++ data.val).length := by
-        simp [List.length_take, houtlen, hlen]
-      apply List.ext_getElem hlen_all
-      intro k hk1 _
-      by_cases hkh : k < HEADER_LEN
-      · have hk_lhs : k < out.length := hk1
-        have hk_rhs : k < (out0.val.take HEADER_LEN).length := by
-          simp [List.length_take, hlen, hkh]
-        rw [List.getElem_append_left hk_rhs, List.getElem_take]
-        exact hhdr k hkh hk_lhs (by omega)
-      · have hk_sub : k - HEADER_LEN < data.length := by
-          have : k < out0.length := by simpa [houtlen] using hk1
-          omega
-        have hk_lhs : HEADER_LEN + (k - HEADER_LEN) = k := by omega
-        have hk_ge : (out0.val.take HEADER_LEN).length ≤ k := by
-          simp [List.length_take, hlen]; omega
-        rw [List.getElem_append_right hk_ge]
-        have htake_len : (out0.val.take HEADER_LEN).length = HEADER_LEN := by
-          simp [List.length_take, hlen]
-        have hpay_k := hpay (k - HEADER_LEN) (by omega) (by omega) hk_sub
-        simpa [htake_len, hk_lhs] using hpay_k
+private theorem setSlice_header_payload_eq
+    (out0 data : Slice U8) (hlen : out0.length = HEADER_LEN + data.length) :
+    out0.val.setSlice! HEADER_LEN data.val = out0.val.take HEADER_LEN ++ data.val := by
+  have hlen_lhs : (out0.setSlice! HEADER_LEN data.val).val.length = HEADER_LEN + data.length := by
+    change (out0.setSlice! HEADER_LEN data.val).length = HEADER_LEN + data.length
+    rw [Slice.setSlice!_length, hlen]
+  have hlen_rhs : (out0.val.take HEADER_LEN ++ data.val).length = HEADER_LEN + data.length := by
+    simp [List.length_take, hlen]
+  rw [← Slice.setSlice!_val]
+  apply List.ext_getElem (hlen_lhs.trans hlen_rhs.symm)
+  intro k hk1 _
+  have hk_out : k < out0.length := by
+    have : k < (out0.setSlice! HEADER_LEN data.val).length := hk1
+    rwa [Slice.setSlice!_length] at this
+  by_cases hkh : k < HEADER_LEN
+  · have hk_lhs := Slice.setSlice!_getElem_prefix out0 data.val HEADER_LEN k ⟨hkh, hk_out⟩
+    have hk_rhs_lt : k < (out0.val.take HEADER_LEN).length := by
+      simp [List.length_take, hlen, hkh]
+    have hk_rhs : (out0.val.take HEADER_LEN ++ data.val)[k] = out0.val[k] := by
+      rw [List.getElem_append_left hk_rhs_lt, List.getElem_take]
+    change (out0.setSlice! HEADER_LEN data.val)[k] = _
+    rw [hk_lhs, hk_rhs]
+    rfl
+  · have hk_ge : HEADER_LEN ≤ k := by omega
+    have hk_sub : k - HEADER_LEN < data.val.length := by
+      change k - HEADER_LEN < data.length
+      omega
+    have hk_lhs := Slice.setSlice!_getElem_middle out0 data.val HEADER_LEN k ⟨hk_ge, hk_sub, hk_out⟩
+    have htake_len : (out0.val.take HEADER_LEN).length = HEADER_LEN := by
+      simp [List.length_take, hlen]
+    have hk_rhs : (out0.val.take HEADER_LEN ++ data.val)[k] = data.val[k - HEADER_LEN] := by
+      rw [List.getElem_append_right (by omega)]
+      simp only [htake_len]
+    change (out0.setSlice! HEADER_LEN data.val)[k] = _
+    rw [hk_lhs, hk_rhs]
 
 theorem encode_share_into_eq
     (out : Slice U8) (m : core_math.ShareMeta) (data : Slice U8) :
@@ -446,11 +398,27 @@ theorem encode_share_into_eq
           12#usize (UScalar.cast .U8 ((⟨(UScalar.cast .U32 (Slice.len data)).bv >>> 24⟩ : U32) &&& 255#u32))
       have hsHdr_len : sHdr.length = HEADER_LEN + data.length := by
         simp [sHdr, Slice.length, Slice.set_val_eq, hlen]
-      rcases result_spec_exists (encode_share_into_loop_spec sHdr data hsHdr_len) with
-        ⟨out13, hout13_eq, hout13_len, hout13_val⟩
-      rw [hout13_eq, bind_ok]
-      refine ⟨expected_len, out13, rfl, hexpval', ?_⟩
-      rw [hout13_val]
+      have hstart_le : (core_math.CORE_SHARE_HEADER_LEN).val ≤ sHdr.length := by
+        rw [hh, hsHdr_len]; omega
+      rcases result_spec_exists
+          (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
+            { start := core_math.CORE_SHARE_HEADER_LEN } sHdr hstart_le) with
+        ⟨⟨sPay, index_mut_back⟩, hidx_eq, _, hsPay_len, hback⟩
+      have hsPay_eq_len : sPay.length = data.length := by
+        dsimp only at hsPay_len
+        rw [hh, hsHdr_len] at hsPay_len
+        omega
+      rcases result_spec_exists
+          (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 sPay data hsPay_eq_len) with
+        ⟨sPay1, hcopy_eq, hsPay1_eq⟩
+      refine ⟨expected_len, index_mut_back data, ?_, hexpval', ?_⟩
+      · change Std.bind
+          (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut
+            { start := core_math.CORE_SHARE_HEADER_LEN } sHdr) _ = _
+        rw [hidx_eq, bind_ok]
+        change Std.bind (core.slice.Slice.copy_from_slice core.marker.CopyU8 sPay data) _ = _
+        rw [hcopy_eq, bind_ok, hsPay1_eq]
+      rw [hback data, hh, setSlice_header_payload_eq sHdr data hsHdr_len]
       unfold encodeShareSpec
       apply congrArg (· ++ data.val)
       have htake_len : (sHdr.val.take HEADER_LEN).length = 13 := by

@@ -39,7 +39,7 @@ pub(crate) struct ShareMeta {
 /// using Horner's method.
 ///
 /// Total and panic-free for all `coeffs` slices, including empty slices (returning `secret_byte`).
-#[inline]
+#[inline(always)]
 pub(crate) fn eval_poly_horner(secret_byte: u8, coeffs: &[u8], x: u8) -> u8 {
     if coeffs.is_empty() {
         return secret_byte;
@@ -112,7 +112,7 @@ pub(crate) fn compute_lagrange_coefficients_from_indices(
         k += 1;
     }
 
-    let mut coeffs = Vec::new();
+    let mut coeffs = Vec::with_capacity(indices.len());
     let mut i = 0;
     while i < indices.len() {
         let x_i = FiniteField::new(indices[i]);
@@ -151,7 +151,7 @@ pub(crate) fn compute_lagrange_basis_at_target(
     validate_share_indices(indices)?;
 
     let target = FiniteField::new(target_x);
-    let mut basis = Vec::new();
+    let mut basis = Vec::with_capacity(indices.len());
     let mut i = 0;
     while i < indices.len() {
         let x_i = FiniteField::new(indices[i]);
@@ -178,6 +178,7 @@ pub(crate) fn compute_lagrange_basis_at_target(
 }
 
 /// Accumulates `out[i] ^= (coeff * share_data[i])` in GF(2^8) across equal-length slices.
+#[inline(always)]
 pub(crate) fn xor_scaled_slice(
     out: &mut [u8],
     coeff: FiniteField,
@@ -186,8 +187,11 @@ pub(crate) fn xor_scaled_slice(
     if out.len() != share_data.len() {
         return Err(CoreError::InconsistentShareLength);
     }
+    let len = out.len();
+    let out = &mut out[..len];
+    let share_data = &share_data[..len];
     let mut i = 0;
-    while i < out.len() {
+    while i < len {
         let term = (coeff * FiniteField::new(share_data[i])).0;
         out[i] ^= term;
         i += 1;
@@ -221,6 +225,7 @@ pub(crate) fn validate_refresh_metadata(
 
 /// Applies `dst[i] ^= delta[i]` in-place across equal-length slices.
 #[cfg_attr(not(feature = "refresh"), allow(dead_code))]
+#[inline(always)]
 pub(crate) fn xor_slices_in_place(
     dst: &mut [u8],
     delta: &[u8],
@@ -228,8 +233,11 @@ pub(crate) fn xor_slices_in_place(
     if dst.len() != delta.len() {
         return Err(CoreError::InconsistentShareLength);
     }
+    let len = dst.len();
+    let dst = &mut dst[..len];
+    let delta = &delta[..len];
     let mut i = 0;
-    while i < dst.len() {
+    while i < len {
         dst[i] ^= delta[i];
         i += 1;
     }
@@ -266,6 +274,7 @@ pub(crate) fn encoded_share_len(data_len: usize) -> core::result::Result<usize, 
 }
 
 /// Encodes canonical wire format v3 (`SHS1`) into `out`, returning the total byte length written.
+#[inline]
 pub(crate) fn encode_share_into(
     out: &mut [u8],
     meta: ShareMeta,
@@ -297,16 +306,13 @@ pub(crate) fn encode_share_into(
     out[11] = ((len_u32 >> 16) & 0xff) as u8;
     out[12] = ((len_u32 >> 24) & 0xff) as u8;
 
-    let mut i = 0;
-    while i < data.len() {
-        out[CORE_SHARE_HEADER_LEN + i] = data[i];
-        i += 1;
-    }
+    out[CORE_SHARE_HEADER_LEN..].copy_from_slice(data);
 
     Ok(expected_len)
 }
 
 /// Validates and decodes canonical wire format v3 (`SHS1`) without allocating.
+#[inline]
 pub(crate) fn decode_share_slice(
     bytes: &[u8],
 ) -> core::result::Result<(ShareMeta, &[u8]), CoreError> {

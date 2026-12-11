@@ -539,6 +539,7 @@ theorem compute_lagrange_coefficients_from_indices_spec (indices : Slice U8) :
         unfold indicesValidSpec
         rw [mem_map_zero_iff, nodup_map_ofU8_iff]
         exact ⟨hz, hnd⟩
+      dsimp only [alloc.vec.Vec.with_capacity] at *
       rcases result_spec_exists (compute_lagrange_loop1_spec indices hvalid p1 hp1val) with
         ⟨res, hreseq, coeffs, hok, hvals⟩
       rw [hreseq, hok]
@@ -781,6 +782,7 @@ theorem compute_lagrange_basis_at_target_spec (indices : Slice U8) (target_x : U
         unfold indicesValidSpec
         rw [mem_map_zero_iff, nodup_map_ofU8_iff]
         exact ⟨hz, hnd⟩
+      dsimp only [alloc.vec.Vec.with_capacity] at *
       rcases result_spec_exists (compute_lagrange_basis_loop0_spec indices target_x hvalid) with
         ⟨res, hreseq, coeffs, hok, hvals⟩
       rw [hreseq, hok]
@@ -811,10 +813,34 @@ theorem compute_lagrange_basis_at_target_zero_eq (indices : Slice U8) :
 -- `xor_scaled_slice`, `validate_refresh_metadata`, and `xor_slices_in_place`
 -- ============================================================================
 
+private theorem slice_zero_len_eq {α : Type _} (s s1 : Slice α)
+    (hval : s1.val = s.val.slice 0 s.length) : s1 = s := by
+  apply Slice.ext
+  rw [hval]
+  apply List.ext_getElem (by simp_lists; simp)
+  intro i hi1 hi2
+  simp_lists
+
+private theorem setSlice_zero_eq {α : Type _} (s s' : Slice α) (hlen : s'.length = s.length) :
+    s.val.setSlice! 0 s'.val = s'.val := by
+  have hlen_lhs : (s.setSlice! 0 s'.val).val.length = s'.val.length := by
+    change (s.setSlice! 0 s'.val).length = s'.length
+    rw [Slice.setSlice!_length, hlen]
+  rw [← Slice.setSlice!_val]
+  apply List.ext_getElem hlen_lhs
+  intro k hk1 hk2
+  have hk_s : k < s.length := by
+    have : k < (s.setSlice! 0 s'.val).length := hk1
+    rwa [Slice.setSlice!_length] at this
+  have hk_lhs := Slice.setSlice!_getElem_middle s s'.val 0 k ⟨Nat.zero_le k, hk2, hk_s⟩
+  change (s.setSlice! 0 s'.val)[k] = s'.val[k]
+  rw [hk_lhs]
+  simp
+
 private theorem xor_scaled_slice_loop_spec
     (out0 : Slice U8) (coeff : finite_field.FiniteField) (share_data : Slice U8)
     (hlen : out0.length = share_data.length) :
-    core_math.xor_scaled_slice_loop out0 coeff share_data 0#usize ⦃ out1 =>
+    core_math.xor_scaled_slice_loop coeff (Slice.len out0) out0 share_data 0#usize ⦃ out1 =>
       out1.length = out0.length ∧
       ∀ k (hk : k < out0.length) (hk1 : k < out1.length) (hks : k < share_data.length),
         out1.val[k]'hk1 = out0.val[k] ^^^
@@ -830,14 +856,14 @@ private theorem xor_scaled_slice_loop_spec
       (∀ k, i.val ≤ k → ∀ hk : k < out0.length, ∀ hk' : k < out.length,
         out.val[k]'hk' = out0.val[k])
   refine loop.spec_decr_nat measure inv _
-    (fun (out1, i1) => core_math.xor_scaled_slice_loop.body coeff share_data out1 i1)
+    (fun (out1, i1) => core_math.xor_scaled_slice_loop.body coeff (Slice.len out0) share_data out1 i1)
     (out0, 0#usize) ?_
     ⟨by simp, rfl, fun k hk => by scalar_tac, fun k _ _ _ => rfl⟩
   · rintro ⟨out, i⟩ ⟨hi, houtlen, hdone, hrest⟩
     dsimp only
     unfold core_math.xor_scaled_slice_loop.body
     by_cases hlt : i.val < out0.length
-    · have hif : i < Slice.len out := by simp [Slice.len, houtlen, hlt]
+    · have hif : i < Slice.len out0 := hlt
       simp only [hif, ↓reduceIte]
       have hlt_share : i.val < share_data.length := by simpa [hlen] using hlt
       have hlt_out : i.val < out.length := by simpa [houtlen] using hlt
@@ -866,7 +892,7 @@ private theorem xor_scaled_slice_loop_spec
         have hk_old : k < out.length := by simpa [houtlen] using hkl
         simp only [Slice.set_val_eq, List.getElem_set_ne (show i.val ≠ k by omega)]
         exact hrest k (by omega) hkl hk_old
-    · have hif : ¬ (i < Slice.len out) := by simp [Slice.len, houtlen, hlt]
+    · have hif : ¬ (i < Slice.len out0) := by simpa [Slice.len] using hlt
       simp only [hif, ↓reduceIte, WP.spec_ok]
       have hieq : i.val = out0.length := by omega
       refine ⟨houtlen, fun k hk hk1 hks => ?_⟩
@@ -895,10 +921,31 @@ theorem xor_scaled_slice_eq
     have hif : ¬ (Slice.len out != Slice.len share_data) := by
       simp [Slice.len, heq]
     simp only [hif]
+    have hle_out : (Slice.len out).val ≤ out.length := by simp [Slice.len]
+    have hle_share : (Slice.len out).val ≤ share_data.length := by simp [Slice.len, heq]
+    rcases result_spec_exists
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+          { «end» := Slice.len out } out hle_out) with
+      ⟨⟨out1, index_mut_back⟩, hidx_mut_eq, hout1_val, _, hback⟩
+    have hout1_eq : out1 = out := slice_zero_len_eq out out1 (by simpa [Slice.len] using hout1_val)
+    rcases result_spec_exists
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+          { «end» := Slice.len out } share_data hle_share) with
+      ⟨share_data1, hidx_eq, hsd1_val, _⟩
+    have hsd1_eq : share_data1 = share_data :=
+      slice_zero_len_eq share_data share_data1 (by simpa [Slice.len, heq] using hsd1_val)
     rcases result_spec_exists (xor_scaled_slice_loop_spec out coeff share_data heq) with
       ⟨out', hout'eq, hout'len, hout'get⟩
-    rw [hout'eq, bind_ok]
-    exact ⟨out', rfl, hout'len, fun k hk hk' hks => hout'get k hk hk' hks⟩
+    have hout_back_eq : index_mut_back out' = out' := by
+      apply Slice.ext
+      rw [hback out', setSlice_zero_eq out out' hout'len]
+    refine ⟨out', ?_, hout'len, fun k hk hk' hks => hout'get k hk hk' hks⟩
+    change Std.bind
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut { «end» := Slice.len out } out) _ = _
+    rw [hidx_mut_eq, bind_ok]
+    change Std.bind
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := Slice.len out } share_data) _ = _
+    rw [hidx_eq, bind_ok, hout1_eq, hsd1_eq, hout'eq, bind_ok, hout_back_eq]
 
 theorem validate_refresh_metadata_eq
     (target delta : core_math.ShareMeta) (target_len delta_len : Usize) :
@@ -925,7 +972,7 @@ theorem validate_refresh_metadata_eq
 
 private theorem xor_slices_in_place_loop_spec
     (dst0 delta : Slice U8) (hlen : dst0.length = delta.length) :
-    core_math.xor_slices_in_place_loop dst0 delta 0#usize ⦃ dst1 =>
+    core_math.xor_slices_in_place_loop (Slice.len dst0) dst0 delta 0#usize ⦃ dst1 =>
       dst1.length = dst0.length ∧
       ∀ k (hk : k < dst0.length) (hk1 : k < dst1.length) (hkd : k < delta.length),
         dst1.val[k]'hk1 = dst0.val[k] ^^^ (delta.val[k]'hkd) ⦄ := by
@@ -939,14 +986,14 @@ private theorem xor_slices_in_place_loop_spec
       (∀ k, i.val ≤ k → ∀ hk : k < dst0.length, ∀ hk' : k < dst.length,
         dst.val[k]'hk' = dst0.val[k])
   refine loop.spec_decr_nat measure inv _
-    (fun (dst1, i1) => core_math.xor_slices_in_place_loop.body delta dst1 i1)
+    (fun (dst1, i1) => core_math.xor_slices_in_place_loop.body (Slice.len dst0) delta dst1 i1)
     (dst0, 0#usize) ?_
     ⟨by simp, rfl, fun k hk => by scalar_tac, fun k _ _ _ => rfl⟩
   · rintro ⟨dst, i⟩ ⟨hi, hdstlen, hdone, hrest⟩
     dsimp only
     unfold core_math.xor_slices_in_place_loop.body
     by_cases hlt : i.val < dst0.length
-    · have hif : i < Slice.len dst := by simp [Slice.len, hdstlen, hlt]
+    · have hif : i < Slice.len dst0 := hlt
       simp only [hif, ↓reduceIte]
       have hlt_delta : i.val < delta.length := by simpa [hlen] using hlt
       have hlt_dst : i.val < dst.length := by simpa [hdstlen] using hlt
@@ -974,7 +1021,7 @@ private theorem xor_slices_in_place_loop_spec
         have hk_old : k < dst.length := by simpa [hdstlen] using hkl
         simp only [Slice.set_val_eq, List.getElem_set_ne (show i.val ≠ k by omega)]
         exact hrest k (by omega) hkl hk_old
-    · have hif : ¬ (i < Slice.len dst) := by simp [Slice.len, hdstlen, hlt]
+    · have hif : ¬ (i < Slice.len dst0) := by simpa [Slice.len] using hlt
       simp only [hif, ↓reduceIte, WP.spec_ok]
       have hieq : i.val = dst0.length := by omega
       refine ⟨hdstlen, fun k hk hk1 hkd => ?_⟩
@@ -999,10 +1046,31 @@ theorem xor_slices_in_place_eq (dst delta : Slice U8) :
     have heq : dst.length = delta.length := by omega
     have hif : ¬ (Slice.len dst != Slice.len delta) := by simp [Slice.len, heq]
     simp only [hif]
+    have hle_dst : (Slice.len dst).val ≤ dst.length := by simp [Slice.len]
+    have hle_delta : (Slice.len dst).val ≤ delta.length := by simp [Slice.len, heq]
+    rcases result_spec_exists
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+          { «end» := Slice.len dst } dst hle_dst) with
+      ⟨⟨dst1, index_mut_back⟩, hidx_mut_eq, hdst1_val, _, hback⟩
+    have hdst1_eq : dst1 = dst := slice_zero_len_eq dst dst1 (by simpa [Slice.len] using hdst1_val)
+    rcases result_spec_exists
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+          { «end» := Slice.len dst } delta hle_delta) with
+      ⟨delta1, hidx_eq, hdel1_val, _⟩
+    have hdel1_eq : delta1 = delta :=
+      slice_zero_len_eq delta delta1 (by simpa [Slice.len, heq] using hdel1_val)
     rcases result_spec_exists (xor_slices_in_place_loop_spec dst delta heq) with
       ⟨dst', hdst'eq, hdst'len, hdst'get⟩
-    rw [hdst'eq, bind_ok]
-    exact ⟨dst', rfl, hdst'len, fun k hk hk' hkd => hdst'get k hk hk' hkd⟩
+    have hdst_back_eq : index_mut_back dst' = dst' := by
+      apply Slice.ext
+      rw [hback dst', setSlice_zero_eq dst dst' hdst'len]
+    refine ⟨dst', ?_, hdst'len, fun k hk hk' hkd => hdst'get k hk hk' hkd⟩
+    change Std.bind
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut { «end» := Slice.len dst } dst) _ = _
+    rw [hidx_mut_eq, bind_ok]
+    change Std.bind
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := Slice.len dst } delta) _ = _
+    rw [hidx_eq, bind_ok, hdst1_eq, hdel1_eq, hdst'eq, bind_ok, hdst_back_eq]
 
 -- ============================================================================
 -- End-to-End Shamir Reconstruction & Proactive Refresh Theorems
